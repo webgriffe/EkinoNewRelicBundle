@@ -1,5 +1,11 @@
 # Changelog
 
+## v2.5.1
+
+### Fixed
+
+- Fix the deprecations triggered with Symfony 7.4 and PHP 8.4
+
 ## v2.4.0
 
 ### Added

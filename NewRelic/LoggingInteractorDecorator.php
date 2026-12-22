@@ -21,7 +21,7 @@ class LoggingInteractorDecorator implements NewRelicInteractorInterface
     private $interactor;
     private $logger;
 
-    public function __construct(NewRelicInteractorInterface $interactor, LoggerInterface $logger = null)
+    public function __construct(NewRelicInteractorInterface $interactor, ?LoggerInterface $logger = null)
     {
         $this->interactor = $interactor;
         $this->logger = $logger ?? new NullLogger();

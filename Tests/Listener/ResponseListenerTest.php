@@ -298,8 +298,8 @@ class ResponseListenerTest extends TestCase
     }
 
     private function createFilterResponseEventDummy(
-        Request $request = null,
-        Response $response = null,
+        ?Request $request = null,
+        ?Response $response = null,
         int $requestType = HttpKernelInterface::MAIN_REQUEST,
     ): ResponseEvent {
         $kernel = $this->getMockBuilder(HttpKernelInterface::class)->getMock();
