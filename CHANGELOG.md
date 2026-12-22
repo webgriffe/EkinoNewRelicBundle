@@ -1,5 +1,12 @@
 # Changelog
 
+## v3.0.1
+
+### Fixed
+
+- Fix the remaining deprecations triggered with Symfony 8 and PHP 8.4
+- Add the missing dependency on `symfony/yaml`
+
 ## v2.4.0
 
 ### Added

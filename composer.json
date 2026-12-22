@@ -24,6 +24,7 @@
         "symfony/dependency-injection": "^8.0",
         "symfony/event-dispatcher": "^8.0",
         "symfony/http-kernel": "^8.0",
+        "symfony/yaml": "^8.0",
         "monolog/monolog": "^3.0|^4.0"
     },
     "require-dev": {

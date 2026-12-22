@@ -19,10 +19,8 @@ use Ekino\NewRelicBundle\NewRelic\NewRelicInteractorInterface;
 use Ekino\NewRelicBundle\Twig\NewRelicExtension;
 use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\TestCase;
-use Symfony\Component\HttpFoundation\ParameterBag;
 use Symfony\Component\HttpFoundation\Request;
 use Symfony\Component\HttpFoundation\Response;
-use Symfony\Component\HttpFoundation\ResponseHeaderBag;
 use Symfony\Component\HttpKernel\Event\ResponseEvent;
 use Symfony\Component\HttpKernel\HttpKernelInterface;
 
@@ -163,28 +161,30 @@ class ResponseListenerTest extends TestCase
     }
 
     #[DataProvider('providerOnKernelResponseOnlyInstrumentHTMLResponses')]
-    public function testOnKernelResponseOnlyInstrumentHTMLResponses($content, $expectsSetContent, $contentType): void
+    public function testOnKernelResponseOnlyInstrumentHTMLResponses(string $content, string $expectedContent, string $contentType): void
     {
         $this->setupNoCustomMetricsOrParameters();
 
         $this->interactor->expects($this->once())->method('disableAutoRUM');
-        $this->interactor->expects($this->any())->method('getBrowserTimingHeader')->willReturn('__Timing_Header__');
-        $this->interactor->expects($this->any())->method('getBrowserTimingFooter')->willReturn('__Timing_Feader__');
+        $this->interactor->method('getBrowserTimingHeader')->willReturn('__Timing_Header__');
+        $this->interactor->method('getBrowserTimingFooter')->willReturn('__Timing_Feader__');
 
-        $response = $this->createResponseMock($content, $expectsSetContent, $contentType);
+        $response = new Response($content, 200, ['Content-Type' => $contentType]);
         $event = $this->createFilterResponseEventDummy(null, $response);
 
         $object = new ResponseListener($this->newRelic, $this->interactor, true);
         $object->onKernelResponse($event);
+
+        $this->assertSame($expectedContent, $response->getContent());
     }
 
     public static function providerOnKernelResponseOnlyInstrumentHTMLResponses(): array
     {
         return [
             // unsupported content types
-            [null, null, 'text/xml'],
-            [null, null, 'text/plain'],
-            [null, null, 'application/json'],
+            ['<body></body>', '<body></body>', 'text/xml'],
+            ['<body></body>', '<body></body>', 'text/plain'],
+            ['<body></body>', '<body></body>', 'application/json'],
 
             ['content', 'content', 'text/html'],
             ['<div class="head">head</div>', '<div class="head">head</div>', 'text/html'],
@@ -214,12 +214,14 @@ class ResponseListenerTest extends TestCase
         $this->extension->expects($this->once())->method('isHeaderCalled')->willReturn(true);
         $this->extension->expects($this->once())->method('isFooterCalled')->willReturn(false);
 
-        $request = $this->createRequestMock(true);
-        $response = $this->createResponseMock('content', 'content', 'text/html');
+        $request = new Request(attributes: ['_instrument' => true]);
+        $response = new Response('content', 200, ['Content-Type' => 'text/html']);
         $event = $this->createFilterResponseEventDummy($request, $response);
 
         $object = new ResponseListener($this->newRelic, $this->interactor, true, false, $this->extension);
         $object->onKernelResponse($event);
+
+        $this->assertSame('content', $response->getContent());
     }
 
     public function testInteractionWithTwigExtensionFooter(): void
@@ -236,12 +238,14 @@ class ResponseListenerTest extends TestCase
         $this->extension->expects($this->once())->method('isHeaderCalled')->willReturn(false);
         $this->extension->expects($this->once())->method('isFooterCalled')->willReturn(true);
 
-        $request = $this->createRequestMock(true);
-        $response = $this->createResponseMock('content', 'content', 'text/html');
+        $request = new Request(attributes: ['_instrument' => true]);
+        $response = new Response('content', 200, ['Content-Type' => 'text/html']);
         $event = $this->createFilterResponseEventDummy($request, $response);
 
         $object = new ResponseListener($this->newRelic, $this->interactor, true, false, $this->extension);
         $object->onKernelResponse($event);
+
+        $this->assertSame('content', $response->getContent());
     }
 
     public function testInteractionWithTwigExtensionHeaderFooter(): void
@@ -258,12 +262,14 @@ class ResponseListenerTest extends TestCase
         $this->extension->expects($this->once())->method('isHeaderCalled')->willReturn(true);
         $this->extension->expects($this->once())->method('isFooterCalled')->willReturn(true);
 
-        $request = $this->createRequestMock(true);
-        $response = $this->createResponseMock('content', 'content', 'text/html');
+        $request = new Request(attributes: ['_instrument' => true]);
+        $response = new Response('content', 200, ['Content-Type' => 'text/html']);
         $event = $this->createFilterResponseEventDummy($request, $response);
 
         $object = new ResponseListener($this->newRelic, $this->interactor, true, false, $this->extension);
         $object->onKernelResponse($event);
+
+        $this->assertSame('content', $response->getContent());
     }
 
     private function setUpNoCustomMetricsOrParameters(): void
@@ -277,48 +283,9 @@ class ResponseListenerTest extends TestCase
         $this->interactor->expects($this->never())->method('addCustomParameter');
     }
 
-    private function createRequestMock($instrumentEnabled = true): Request
-    {
-        $mock = $this->getMockBuilder(Request::class)->getMock();
-        $mock->attributes = new ParameterBag(['_instrument' => $instrumentEnabled]);
-
-        return $mock;
-    }
-
-    private function createResponseMock(
-        $content = null,
-        $expectsSetContent = null,
-        $contentType = 'text/html',
-    ): Response {
-        $mock = $this->getMockBuilder(Response::class)
-            ->onlyMethods(['getContent', 'setContent'])
-            ->getMock();
-        $mock->headers = new ResponseHeaderBag(['Content-Type' => $contentType]);
-
-        $mock->expects($content ? $this->any() : $this->never())->method('getContent')->willReturn($content ?? false);
-
-        if ($expectsSetContent) {
-            $matcher = $this->exactly(2);
-            $mock->expects($matcher)->method('setContent')->willReturnCallback(
-                function (string $content) use ($matcher, $expectsSetContent, $mock) {
-                    match ($matcher->numberOfInvocations()) {
-                        1 => $this->assertEquals('', $content),
-                        2 => $this->assertEquals($expectsSetContent, $content),
-                    };
-
-                    return $mock;
-                }
-            );
-        } else {
-            $mock->expects($this->never())->method('setContent');
-        }
-
-        return $mock;
-    }
-
     private function createFilterResponseEventDummy(
-        Request $request = null,
-        Response $response = null,
+        ?Request $request = null,
+        ?Response $response = null,
         int $requestType = HttpKernelInterface::MAIN_REQUEST,
     ): ResponseEvent {
         $kernel = $this->getMockBuilder(HttpKernelInterface::class)->getMock();
